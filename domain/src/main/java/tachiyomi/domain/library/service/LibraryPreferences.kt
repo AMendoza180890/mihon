@@ -4,6 +4,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
+import tachiyomi.domain.chapter.model.BookmarkColor
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.manga.model.Manga
@@ -161,6 +162,11 @@ class LibraryPreferences(
         Manga.SHOW_ALL,
     )
 
+    val filterChapterByBookmarkColors: Preference<Long> = preferenceStore.getLong(
+        "default_chapter_filter_by_bookmark_colors",
+        0L,
+    )
+
     // and upload date
     val sortChapterBySourceOrNumber: Preference<Long> = preferenceStore.getLong(
         "default_chapter_sort_by_source_or_number",
@@ -181,6 +187,7 @@ class LibraryPreferences(
         filterChapterByRead.set(manga.unreadFilterRaw)
         filterChapterByDownloaded.set(manga.downloadedFilterRaw)
         filterChapterByBookmarked.set(manga.bookmarkedFilterRaw)
+        filterChapterByBookmarkColors.set(manga.bookmarkColorFilterRaw)
         sortChapterBySourceOrNumber.set(manga.sorting)
         displayChapterByNameOrNumber.set(manga.displayMode)
         sortChapterByAscendingOrDescending.set(
@@ -189,6 +196,11 @@ class LibraryPreferences(
     }
 
     val autoClearChapterCache: Preference<Boolean> = preferenceStore.getBoolean("auto_clear_chapter_cache", false)
+
+    val lastUsedBookmarkColor: Preference<BookmarkColor> = preferenceStore.getEnum(
+        "pref_last_used_bookmark_color",
+        BookmarkColor.DEFAULT,
+    )
 
     val hideMissingChapters: Preference<Boolean> = preferenceStore.getBoolean(
         "pref_hide_missing_chapter_indicators",

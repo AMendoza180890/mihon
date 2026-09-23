@@ -18,11 +18,11 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.applyFilters
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.chaptersFiltered
-import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
@@ -68,6 +68,7 @@ import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.interactor.SetMangaDefaultChapterFlags
 import tachiyomi.domain.chapter.interactor.UpdateChapter
+import tachiyomi.domain.chapter.model.BookmarkColor
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.NoChaptersException
@@ -79,7 +80,6 @@ import tachiyomi.domain.manga.interactor.GetMangaWithChapters
 import tachiyomi.domain.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaWithChapterCount
-import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
@@ -813,13 +813,57 @@ class MangaViewModel(
      * @param chapters the list of chapters to bookmark.
      */
     fun bookmarkChapters(chapters: List<Chapter>, bookmarked: Boolean) {
+        val color = if (bookmarked) {
+            libraryPreferences.lastUsedBookmarkColor.get()
+        } else {
+            BookmarkColor.DEFAULT
+        }
         viewModelScope.launchIO {
             chapters
                 .filterNot { it.bookmark == bookmarked }
-                .map { ChapterUpdate(id = it.id, bookmark = bookmarked) }
+                .map {
+                    ChapterUpdate(
+                        id = it.id,
+                        bookmark = bookmarked,
+                        bookmarkColor = color,
+                        bookmarkPage = if (bookmarked) it.bookmarkPage else 0,
+                    )
+                }
                 .let { updateChapter.awaitAll(it) }
         }
         toggleAllSelection(false)
+    }
+
+    fun showBookmarkColorDialog(chapter: Chapter) {
+        updateSuccessState { it.copy(dialog = Dialog.BookmarkColorPicker(chapter)) }
+    }
+
+    fun setChapterBookmarkColor(chapter: Chapter, color: BookmarkColor) {
+        libraryPreferences.lastUsedBookmarkColor.set(color)
+        viewModelScope.launchIO {
+            updateChapter.await(
+                ChapterUpdate(
+                    id = chapter.id,
+                    bookmark = true,
+                    bookmarkColor = color,
+                ),
+            )
+        }
+        dismissDialog()
+    }
+
+    fun removeChapterBookmark(chapter: Chapter) {
+        viewModelScope.launchIO {
+            updateChapter.await(
+                ChapterUpdate(
+                    id = chapter.id,
+                    bookmark = false,
+                    bookmarkColor = BookmarkColor.DEFAULT,
+                    bookmarkPage = 0,
+                ),
+            )
+        }
+        dismissDialog()
     }
 
     /**
@@ -904,6 +948,19 @@ class MangaViewModel(
 
         viewModelScope.launchNonCancellable {
             setMangaChapterFlags.awaitSetBookmarkFilter(manga, flag)
+        }
+    }
+
+    /**
+     * Sets which bookmark colors are visible when the bookmarked filter is enabled.
+     */
+    fun setBookmarkColorFilter(colors: Set<BookmarkColor>) {
+        val manga = successState?.manga ?: return
+        viewModelScope.launchNonCancellable {
+            setMangaChapterFlags.awaitSetBookmarkColorFilter(
+                manga,
+                Manga.bookmarkColorsToFlags(colors),
+            )
         }
     }
 
@@ -1080,6 +1137,7 @@ class MangaViewModel(
         data object SettingsSheet : Dialog
         data object TrackSheet : Dialog
         data object FullCover : Dialog
+        data class BookmarkColorPicker(val chapter: Chapter) : Dialog
     }
 
     fun dismissDialog() {
@@ -1176,22 +1234,6 @@ class MangaViewModel(
 
             val filterActive: Boolean
                 get() = scanlatorFilterActive || manga.chaptersFiltered()
-
-            /**
-             * Applies the view filters to the list of chapters obtained from the database.
-             * @return an observable of the list of chapters filtered and sorted.
-             */
-            private fun List<ChapterList.Item>.applyFilters(manga: Manga): Sequence<ChapterList.Item> {
-                val isLocalManga = manga.isLocal()
-                val unreadFilter = manga.unreadFilter
-                val downloadedFilter = manga.downloadedFilter
-                val bookmarkedFilter = manga.bookmarkedFilter
-                return asSequence()
-                    .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
-                    .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
-                    .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
-                    .sortedWith { (chapter1), (chapter2) -> getChapterSort(manga).invoke(chapter1, chapter2) }
-            }
         }
     }
 }

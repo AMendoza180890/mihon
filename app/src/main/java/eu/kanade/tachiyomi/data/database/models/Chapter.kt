@@ -3,6 +3,7 @@
 package eu.kanade.tachiyomi.data.database.models
 
 import eu.kanade.tachiyomi.source.model.SChapter
+import tachiyomi.domain.chapter.model.BookmarkColor
 import java.io.Serializable
 import tachiyomi.domain.chapter.model.Chapter as DomainChapter
 
@@ -15,6 +16,10 @@ interface Chapter : SChapter, Serializable {
     var read: Boolean
 
     var bookmark: Boolean
+
+    var bookmarkColor: Int
+
+    var bookmarkPage: Int
 
     var last_page_read: Int
 
@@ -36,8 +41,10 @@ fun Chapter.toDomainChapter(): DomainChapter? {
         id = id!!,
         mangaId = manga_id!!,
         read = read,
-        bookmark = bookmark,
-        lastPageRead = last_page_read.toLong(),
+            bookmark = bookmark,
+            bookmarkColor = BookmarkColor.from(bookmarkColor),
+            bookmarkPage = bookmarkPage,
+            lastPageRead = last_page_read.toLong(),
         dateFetch = date_fetch,
         sourceOrder = source_order.toLong(),
         url = url,
